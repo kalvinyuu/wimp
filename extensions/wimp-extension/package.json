@@ -1,0 +1,26 @@
+{
+  "name": "wimp-extension",
+  "version": "1.0.0",
+  "description": "wimp Image Editor - Browser extension for image editing",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build && cp public/manifest.chrome.json dist/manifest.json && mkdir -p dist-firefox && cp -r dist/* dist-firefox/ && cp public/manifest.firefox.json dist-firefox/manifest.json",
+    "build:chrome": "vite build && cp public/manifest.chrome.json dist/manifest.json",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@shopg41/wimp": "file:./local-wimp"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.1",
+    "@types/chrome": "^0.1.37",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tailwindcss": "^4.2.1",
+    "typescript": "^5.7.0",
+    "vite": "^7.1.0"
+  }
+}

@@ -1,0 +1,3 @@
+[submodule "extensions/wimp-extension"]
+	path = extensions/wimp-extension
+	url = https://github.com/kalvinyuu/wimp-extension

@@ -1,197 +1,283 @@
-import React, { useState, useCallback, useEffect } from "react";
+import { useCallback } from "preact/hooks"
+import { useSignal } from "@preact/signals"
+import type { FunctionComponent } from "preact"
+import {
+  canvasRef,
+  saveCanvasState,
+  triggerFileUpload,
+  downloadImage,
+  layers,
+  compositeLayers,
+  saveStructureState,
+} from "../../store/canvasStore"
 
 interface FileOperationsProps {
-    triggerFileUpload: () => void;
-    exportImage: (format?: string, quality?: number, scale?: number) => void;
-    clearCanvas: () => void;
-    canvasRef: React.RefObject<HTMLCanvasElement | null>;
-    saveCanvasState: () => void;
+  clearCanvas: () => void
 }
 
-export const FileOperations: React.FC<FileOperationsProps> = ({
-    triggerFileUpload,
-    exportImage,
-    clearCanvas,
-    canvasRef,
-    saveCanvasState,
-}) => {
-    const [customWidth, setCustomWidth] = useState("800");
-    const [customHeight, setCustomHeight] = useState("600");
+const IconFolderOpen: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-3.5 h-3.5"
+  >
+    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+  </svg>
+)
 
-    // Export Options State
-    const [format, setFormat] = useState<string>("png");
-    const [quality, setQuality] = useState<number>(90);
-    const [scale, setScale] = useState<number>(100);
-    const [avifSupported, setAvifSupported] = useState<boolean>(false);
+const IconTrash: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-3.5 h-3.5"
+  >
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    <line x1="10" y1="11" x2="10" y2="17" />
+    <line x1="14" y1="11" x2="14" y2="17" />
+  </svg>
+)
 
-    useEffect(() => {
-        const canvas = document.createElement("canvas");
-        canvas.width = 1;
-        canvas.height = 1;
-        setAvifSupported(canvas.toDataURL("image/avif").indexOf("data:image/avif") === 0);
-    }, []);
+const IconDownload: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-3.5 h-3.5"
+  >
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+)
 
-    const resizeImage = useCallback((width: number, height: number) => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
+const IconFolder: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-4 h-4"
+  >
+    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+  </svg>
+)
 
-        saveCanvasState();
-        const tempCanvas = document.createElement("canvas");
-        tempCanvas.width = width;
-        tempCanvas.height = height;
-        const tempCtx = tempCanvas.getContext("2d")!;
+export const FileOperations: FunctionComponent<FileOperationsProps> = ({ clearCanvas }) => {
+  const customWidth = useSignal("800")
+  const customHeight = useSignal("600")
 
-        // Draw old canvas content perfectly into new dimensions
-        tempCtx.drawImage(canvas, 0, 0, width, height);
+  const format = useSignal<string>("png")
+  const quality = useSignal<number>(90)
+  const scale = useSignal<number>(100)
 
-        canvas.width = width;
-        canvas.height = height;
-        ctx.drawImage(tempCanvas, 0, 0);
-        saveCanvasState();
-    }, [canvasRef, saveCanvasState]);
+  const resizeImage = useCallback((width: number, height: number) => {
+    const allLayers = layers.value
+    if (allLayers.length === 0) return
 
-    const handleExport = () => {
-        exportImage(format, quality / 100, scale / 100);
-    };
+    saveStructureState()
 
-    return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-md overflow-hidden">
-            <div className="p-5 border-b border-gray-200 bg-gray-50">
-                <h3 className="text-lg font-semibold text-gray-800 mb-2">📁 File Operations</h3>
-                <p className="text-sm text-gray-500">Load, save, and export images</p>
-            </div>
-            <div className="p-5 space-y-6">
-                {/* General Actions */}
-                <div className="flex flex-col gap-3">
-                    <button className="btn btn-secondary w-full text-sm py-2" onClick={triggerFileUpload}>
-                        📂 Open Image
-                    </button>
-                    <button className="btn btn-destructive w-full text-sm py-2" onClick={clearCanvas}>
-                        🗑️ Clear Canvas
-                    </button>
-                </div>
+    for (const layer of allLayers) {
+      const srcCanvas = layer.canvas
+      const tempCanvas = document.createElement("canvas")
+      tempCanvas.width = width
+      tempCanvas.height = height
+      const tempCtx = tempCanvas.getContext("2d")!
+      tempCtx.drawImage(srcCanvas, 0, 0, width, height)
 
-                <div className="h-px bg-gray-100" />
+      srcCanvas.width = width
+      srcCanvas.height = height
+      const srcCtx = srcCanvas.getContext("2d")
+      if (srcCtx) {
+        srcCtx.drawImage(tempCanvas, 0, 0)
+      }
+    }
 
-                {/* Resize Canvas Section */}
-                <div>
-                    <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Resize Canvas</h4>
-                    <div className="flex gap-2 mb-3">
-                        <button className="btn btn-outline flex-1 text-xs py-1 px-2" onClick={() => resizeImage(800, 600)}>
-                            800x600
-                        </button>
-                        <button className="btn btn-outline flex-1 text-xs py-1 px-2" onClick={() => resizeImage(1920, 1080)}>
-                            1920x1080
-                        </button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <div className="flex-1 flex items-center gap-1">
-                            <input
-                                type="text"
-                                value={customWidth}
-                                onChange={(e) => setCustomWidth(e.target.value)}
-                                className="w-full text-center border border-gray-300 rounded-md p-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                                placeholder="W"
-                            />
-                            <span className="text-gray-400 text-xs">×</span>
-                            <input
-                                type="text"
-                                value={customHeight}
-                                onChange={(e) => setCustomHeight(e.target.value)}
-                                className="w-full text-center border border-gray-300 rounded-md p-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                                placeholder="H"
-                            />
-                        </div>
-                        <button
-                            className="btn btn-primary text-xs py-1.5 px-3 whitespace-nowrap"
-                            onClick={() => {
-                                const newWidth = parseInt(customWidth, 10);
-                                const newHeight = parseInt(customHeight, 10);
-                                if (!isNaN(newWidth) && !isNaN(newHeight) && newWidth > 0 && newHeight > 0) {
-                                    resizeImage(newWidth, newHeight);
-                                }
-                            }}
-                        >
-                            Apply
-                        </button>
-                    </div>
-                </div>
+    compositeLayers()
+    saveCanvasState()
+  }, [])
 
-                <div className="h-px bg-gray-100" />
+  const handleExport = () => {
+    downloadImage(format.value, quality.value / 100, scale.value / 100)
+  }
 
-                {/* Export Settings Section */}
-                <div className="space-y-4 bg-blue-50/50 p-4 rounded-xl border border-blue-100 shadow-sm">
-                    <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xl">🚀</span>
-                        <h4 className="text-sm font-bold text-blue-900 uppercase tracking-tight">Export Settings</h4>
-                    </div>
-
-                    <div className="space-y-1">
-                        <label className="block text-[10px] font-bold text-blue-700 uppercase tracking-wider">Format</label>
-                        <select
-                            value={format}
-                            onChange={(e) => setFormat(e.target.value)}
-                            className="w-full border border-blue-200 rounded-lg p-2 text-sm bg-white shadow-sm focus:ring-2 focus:ring-blue-500 outline-none"
-                        >
-                            <option value="png">PNG (Lossless)</option>
-                            <option value="jpeg">JPEG (Compressed)</option>
-                            <option value="webp">WebP (Efficient)</option>
-                            {avifSupported && <option value="avif">AVIF (Ultra-Efficient)</option>}
-                        </select>
-                    </div>
-
-                    {(format === "png" || format === "jpeg" || format === "webp" || format === "avif") && (
-                        <div className="space-y-1">
-                            <div className="flex justify-between items-end">
-                                <label className="text-[10px] font-bold text-blue-700 uppercase tracking-wider">
-                                    {format === "png" ? "Compression Effort" : "Quality"}
-                                </label>
-                                <span className="text-xs font-black text-blue-600 bg-white px-1.5 py-0.5 rounded border border-blue-100 shadow-sm">{quality}%</span>
-                            </div>
-                            <input
-                                type="range"
-                                min="1"
-                                max="100"
-                                value={quality}
-                                onChange={(e) => setQuality(parseInt(e.target.value))}
-                                className="w-full h-1.5 bg-blue-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                            />
-                            {format === "png" && (
-                                <p className="text-[8px] text-blue-400 leading-tight">
-                                    Note: PNG is always lossless. Higher values use more CPU for potentially better compression.
-                                </p>
-                            )}
-                        </div>
-                    )}
-
-                    <div className="space-y-1">
-                        <div className="flex justify-between items-end">
-                            <label className="text-[10px] font-bold text-blue-700 uppercase tracking-wider">Scale Factor</label>
-                            <span className="text-xs font-black text-blue-600 bg-white px-1.5 py-0.5 rounded border border-blue-100 shadow-sm">{scale}%</span>
-                        </div>
-                        <input
-                            type="range"
-                            min="10"
-                            max="200"
-                            step="10"
-                            value={scale}
-                            onChange={(e) => setScale(parseInt(e.target.value))}
-                            className="w-full h-1.5 bg-blue-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                        />
-                        <div className="flex justify-between text-[8px] text-blue-400 font-bold px-1">
-                            <span>10%</span>
-                            <span>100%</span>
-                            <span>200%</span>
-                        </div>
-                    </div>
-
-                    <button className="btn btn-primary w-full py-3 rounded-lg font-bold text-sm shadow-[0_4px_12px_rgba(37,99,235,0.2)] hover:shadow-[0_6px_16px_rgba(37,99,235,0.3)] transition-all active:scale-[0.98]" onClick={handleExport}>
-                        Save as {format.toUpperCase()}
-                    </button>
-                </div>
-            </div>
+  return (
+    <div className="premium-card overflow-hidden">
+      <div className="panel-header">
+        <div className="flex items-center gap-2">
+          <IconFolder />
+          <h3 className="wimp-section-title">Export</h3>
         </div>
-    );
-};
+        <p className="wimp-muted mt-0.5">Open, resize and export images</p>
+      </div>
+      <div className="space-y-4 p-4">
+        <div className="flex flex-col gap-2">
+          <label
+            htmlFor="wimp-file-input"
+            className="btn-premium btn-premium-secondary w-full cursor-pointer"
+          >
+            <IconFolderOpen />
+            Open image
+          </label>
+          <button
+            type="button"
+            className="btn-premium btn-premium-destructive w-full"
+            onClick={clearCanvas}
+          >
+            <IconTrash />
+            Clear canvas
+          </button>
+        </div>
+
+        <div className="space-y-2 border-t border-[var(--wimp-border)] pt-4">
+          <p className="wimp-field-label">Canvas size</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-premium btn-premium-secondary flex-1"
+              onClick={() => resizeImage(800, 600)}
+            >
+              800×600
+            </button>
+            <button
+              type="button"
+              className="btn-premium btn-premium-secondary flex-1"
+              onClick={() => resizeImage(1920, 1080)}
+            >
+              1920×1080
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={customWidth.value}
+              onChange={(e) => (customWidth.value = e.currentTarget.value)}
+              className="input-premium min-w-0 flex-1 text-center"
+              placeholder="W"
+              aria-label="Custom width"
+            />
+            <span className="text-[var(--wimp-text-3)]">×</span>
+            <input
+              type="text"
+              value={customHeight.value}
+              onChange={(e) => (customHeight.value = e.currentTarget.value)}
+              className="input-premium min-w-0 flex-1 text-center"
+              placeholder="H"
+              aria-label="Custom height"
+            />
+            <button
+              type="button"
+              className="btn-premium btn-premium-primary shrink-0"
+              onClick={() => {
+                const newWidth = parseInt(customWidth.value, 10)
+                const newHeight = parseInt(customHeight.value, 10)
+                if (!isNaN(newWidth) && !isNaN(newHeight) && newWidth > 0 && newHeight > 0) {
+                  resizeImage(newWidth, newHeight)
+                }
+              }}
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-3 border-t border-[var(--wimp-border)] pt-4">
+          <div className="flex items-center gap-2">
+            <IconDownload />
+            <h4 className="wimp-section-title">Export settings</h4>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="wimp-field-label block" htmlFor="format-select">
+              Format
+            </label>
+            <select
+              id="format-select"
+              value={format.value}
+              onChange={(e) => (format.value = e.currentTarget.value)}
+              className="select-premium"
+            >
+              <option value="png">PNG (lossless)</option>
+              <option value="jpeg">JPEG (compressed)</option>
+              <option value="webp">WebP (efficient)</option>
+              <option value="avif">AVIF (compact)</option>
+            </select>
+          </div>
+
+          {(format.value === "png" ||
+            format.value === "jpeg" ||
+            format.value === "webp" ||
+            format.value === "avif") && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="wimp-field-label" htmlFor={`${format.value}-quality`}>
+                  {format.value === "png" ? "Compression" : "Quality"}
+                </label>
+                <span className="badge">{quality.value}%</span>
+              </div>
+              <input
+                id={`${format.value}-quality`}
+                type="range"
+                min="1"
+                max="100"
+                value={quality.value}
+                onChange={(e) => (quality.value = parseInt(e.currentTarget.value))}
+                className="input-slider w-full"
+                aria-label={`${format.value === "png" ? "Compression" : "Quality"} level`}
+              />
+              {format.value === "png" && (
+                <p className="wimp-muted">PNG is always lossless. Higher values use more CPU.</p>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="wimp-field-label" id="scale-label">
+                Scale
+              </label>
+              <span className="badge">{scale.value}%</span>
+            </div>
+            <input
+              type="range"
+              min="10"
+              max="200"
+              step="10"
+              value={scale.value}
+              onChange={(e) => (scale.value = parseInt(e.currentTarget.value))}
+              className="input-slider w-full"
+              aria-labelledby="scale-label"
+            />
+            <div className="flex justify-between px-0.5 font-mono text-[10px] text-[var(--wimp-text-3)]">
+              <span>10%</span>
+              <span>100%</span>
+              <span>200%</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn-premium btn-premium-primary w-full"
+            onClick={handleExport}
+          >
+            <IconDownload />
+            Save as {format.value.toUpperCase()}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

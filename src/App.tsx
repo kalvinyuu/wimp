@@ -1,14 +1,40 @@
-import Wimp from "./Wimp";
+import { lazy, Suspense } from "preact/compat"
+import { useSignal, useSignalEffect } from "@preact/signals"
+import Wimp from "./Wimp"
+import { ErrorBoundary } from "./components/ErrorBoundary"
+
+// Lazy so the image demo never downloads ffmpeg's JS. The wasm core is fetched
+// only when a video page action needs it.
+const VideoEditor = lazy(() =>
+  import("./video/VideoEditor").then((m) => ({ default: m.VideoEditor })),
+)
 
 export function App() {
-  return (
-    <div className="max-w-7xl mx-auto p-8 text-center relative z-10">
-      <div className="flex justify-center items-center gap-8 mb-8"></div>
+  const route = useSignal(location.hash)
 
-      <h1 className="text-5xl font-bold my-4 leading-tight">wimp</h1>
-      <Wimp />
+  useSignalEffect(() => {
+    const onHash = () => (route.value = location.hash)
+    window.addEventListener("hashchange", onHash)
+    return () => window.removeEventListener("hashchange", onHash)
+  })
+
+  if (route.value === "#video") {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={null}>
+          <VideoEditor />
+        </Suspense>
+      </ErrorBoundary>
+    )
+  }
+
+  return (
+    <div className="h-dvh w-screen overflow-hidden bg-[var(--wimp-bg)]">
+      <ErrorBoundary>
+        <Wimp modeSwitch />
+      </ErrorBoundary>
     </div>
-  );
+  )
 }
 
-export default App;
+export default App

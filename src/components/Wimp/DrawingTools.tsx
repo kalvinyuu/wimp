@@ -1,278 +1,419 @@
-import React, { useRef, useState, useCallback, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { Tool, TextObject, Point } from "../../types/wimp";
-import { getCanvasCoordinates } from "../../utils/image-utils";
-import { v4 as uuidv4 } from "uuid";
+import { useCallback, useRef } from "preact/hooks"
+import { useSignal } from "@preact/signals"
+import type { FunctionComponent, JSX } from "preact"
+import type { TextObject } from "../../types/wimp"
+import { getCanvasCoordinates } from "../../utils/image-utils"
+import { v4 as uuidv4 } from "uuid"
+import { CanvasOverlay } from "../CanvasOverlay"
+import {
+  canvasRef,
+  saveCanvasState,
+  currentTool,
+  drawingColor,
+  brushSize,
+  fontFamily,
+  setDrawingColor,
+  setBrushSize,
+  setFontFamily,
+  textObjects,
+  selectedTextId,
+  isMovingText,
+  textDragOffset,
+  addTextObject,
+  updateTextObject,
+  removeTextObject,
+  setSelectedTextId,
+  setIsMovingText,
+  setIsEditingText,
+  setTextDragOffset,
+  clearTextObjects,
+  getActiveLayerCanvas,
+  compositeLayers,
+  getTextBaker,
+} from "../../store/canvasStore"
 
-interface DrawingToolsProps {
-    canvasRef: React.RefObject<HTMLCanvasElement | null>;
-    saveCanvasState: () => void;
-    active: boolean;
-    currentTool: Tool;
-    setCurrentTool: (tool: Tool) => void;
-}
+const IconPencil: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-4 h-4"
+  >
+    <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+  </svg>
+)
 
-export const DrawingTools: React.FC<DrawingToolsProps> = ({
-    canvasRef,
-    saveCanvasState,
-    active,
-    currentTool,
-    setCurrentTool,
-}) => {
-    const [currentColor, setCurrentColor] = useState("#4F46E5");
-    const [brushSize, setBrushSize] = useState(5);
-    const [fontFamily, setFontFamily] = useState("Arial");
-    const [textObjects, setTextObjects] = useState<TextObject[]>([]);
-    const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
-    const [isDrawing, setIsDrawing] = useState(false);
-    const [isMovingText, setIsMovingText] = useState(false);
-    const [textDragOffset, setTextDragOffset] = useState<Point>({ x: 0, y: 0 });
+const IconType: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-4 h-4"
+  >
+    <polyline points="4 7 4 4 20 4 20 7" />
+    <line x1="9" y1="20" x2="15" y2="20" />
+    <line x1="12" y1="4" x2="12" y2="20" />
+  </svg>
+)
 
-    const deleteSelectedText = useCallback(() => {
-        if (selectedTextId) {
-            setTextObjects(prev => prev.filter(obj => obj.id !== selectedTextId));
-            setSelectedTextId(null);
-        }
-    }, [selectedTextId]);
+const IconTrash: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-3.5 h-3.5"
+  >
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  </svg>
+)
 
-    const bakeText = useCallback(() => {
-        const canvas = canvasRef.current;
-        if (!canvas || textObjects.length === 0) return;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
+const IconCheck: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-3.5 h-3.5"
+  >
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+)
 
-        saveCanvasState();
-        textObjects.forEach(obj => {
-            ctx.save();
-            ctx.font = `${obj.fontSize * 2}px ${obj.fontFamily}`;
-            ctx.fillStyle = obj.color;
-            ctx.textBaseline = "top";
-            ctx.fillText(obj.text, obj.x, obj.y);
-            ctx.restore();
-        });
-        setTextObjects([]);
-        setSelectedTextId(null);
-        saveCanvasState();
-    }, [canvasRef, textObjects, saveCanvasState]);
+export const DrawingTools: FunctionComponent = () => {
+  const isDrawing = useSignal(false)
+  const frameRef = useRef<number | null>(null)
 
-    const handleStart = (e: React.MouseEvent | React.TouchEvent) => {
-        if (!active) return;
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const { x, y } = getCanvasCoordinates(e as any, canvas);
+  // The visible canvas is the composite; repaint it while the stroke is still
+  // moving, once per animation frame instead of once per pointer event.
+  const scheduleComposite = useCallback(() => {
+    if (frameRef.current !== null) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      compositeLayers()
+    })
+  }, [])
 
-        if (currentTool === "text") {
-            const found = [...textObjects].reverse().find(obj => {
-                const ctx = canvas.getContext("2d")!;
-                ctx.save();
-                ctx.font = `${obj.fontSize * 2}px ${obj.fontFamily}`;
-                const metrics = ctx.measureText(obj.text);
-                const isInside = x >= obj.x && x <= obj.x + metrics.width &&
-                    y >= obj.y && y <= obj.y + obj.fontSize * 2;
-                ctx.restore();
-                return isInside;
-            });
+  const flushComposite = useCallback(() => {
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    compositeLayers()
+  }, [])
 
-            if (found) {
-                setSelectedTextId(found.id);
-                setIsMovingText(true);
-                setTextDragOffset({ x: x - found.x, y: y - found.y });
-            } else {
-                const newText = prompt("Enter text:");
-                if (newText) {
-                    const newObj: TextObject = {
-                        id: uuidv4(),
-                        text: newText,
-                        x,
-                        y,
-                        fontSize: 20,
-                        fontFamily,
-                        color: currentColor
-                    };
-                    setTextObjects(prev => [...prev, newObj]);
-                    setSelectedTextId(newObj.id);
-                } else {
-                    setSelectedTextId(null);
-                }
-            }
+  const tool = currentTool.value
+  const active = tool === "pencil" || tool === "eraser" || tool === "text" || tool === "eyedropper"
+
+  const pickColor = useCallback(
+    (e: JSX.TargetedMouseEvent<HTMLDivElement> | JSX.TargetedTouchEvent<HTMLDivElement>) => {
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const { x, y } = getCanvasCoordinates(e as any, canvas)
+      const ctx = canvas.getContext("2d")
+      if (!ctx) return
+      const pixel = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data
+      const hex =
+        "#" + [pixel[0], pixel[1], pixel[2]].map((v) => v.toString(16).padStart(2, "0")).join("")
+      setDrawingColor(hex)
+    },
+    [],
+  )
+
+  const deleteSelectedText = useCallback(() => {
+    if (selectedTextId.value) {
+      removeTextObject(selectedTextId.value)
+      setSelectedTextId(null)
+      setIsEditingText(false)
+    }
+  }, [])
+
+  const bakeText = useCallback(async () => {
+    const canvas = getActiveLayerCanvas()
+    if (!canvas || textObjects.value.length === 0) return
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+
+    const baker = getTextBaker()
+
+    if (baker) {
+      for (const obj of textObjects.value) {
+        const rendered = await baker(obj, 1)
+        if (!rendered) continue
+        ctx.save()
+        if (obj.rotation) {
+          ctx.translate(obj.x, obj.y)
+          ctx.rotate((obj.rotation * Math.PI) / 180)
+          ctx.drawImage(rendered, 0, 0)
         } else {
-            setIsDrawing(true);
-            saveCanvasState();
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                ctx.beginPath();
-                ctx.moveTo(x, y);
-                ctx.strokeStyle = currentTool === "eraser" ? "#FFFFFF" : currentColor;
-                ctx.lineWidth = brushSize;
-                ctx.lineCap = "round";
-                ctx.lineJoin = "round";
-            }
+          ctx.drawImage(rendered, obj.x, obj.y)
         }
-    };
+        ctx.restore()
+      }
+    } else {
+      textObjects.value.forEach((obj) => {
+        ctx.save()
+        ctx.font = `${obj.fontSize * 2}px ${obj.fontFamily}`
+        ctx.fillStyle = obj.color
+        ctx.textBaseline = "top"
+        ctx.fillText(obj.text, obj.x, obj.y)
+        ctx.restore()
+      })
+    }
 
-    const handleMove = (e: React.MouseEvent | React.TouchEvent) => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const { x, y } = getCanvasCoordinates(e as any, canvas);
+    clearTextObjects()
+    setSelectedTextId(null)
+    setIsEditingText(false)
+    saveCanvasState()
+    compositeLayers()
+  }, [])
 
-        if (isMovingText && selectedTextId) {
-            setTextObjects(prev => prev.map(obj =>
-                obj.id === selectedTextId ? { ...obj, x: x - textDragOffset.x, y: y - textDragOffset.y } : obj
-            ));
-        } else if (isDrawing) {
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                ctx.lineTo(x, y);
-                ctx.stroke();
-            }
+  const handleStart = (
+    e: JSX.TargetedMouseEvent<HTMLDivElement> | JSX.TargetedTouchEvent<HTMLDivElement>,
+  ) => {
+    e.stopPropagation()
+    if (!active) return
+    const canvas = canvasRef.current
+    const layerCanvas = getActiveLayerCanvas()
+    if (!canvas || !layerCanvas) return
+    const { x, y } = getCanvasCoordinates(e as any, canvas)
+
+    if (tool === "eyedropper") {
+      pickColor(e)
+      return
+    }
+
+    if (tool === "text") {
+      const found = [...textObjects.value].reverse().find((obj) => {
+        const ctx = canvas.getContext("2d")!
+        ctx.save()
+        ctx.font = `${obj.fontSize * 2}px ${obj.fontFamily}`
+        const metrics = ctx.measureText(obj.text)
+        const isInside =
+          x >= obj.x && x <= obj.x + metrics.width && y >= obj.y && y <= obj.y + obj.fontSize * 2
+        ctx.restore()
+        return isInside
+      })
+
+      if (found) {
+        setSelectedTextId(found.id)
+        setIsMovingText(true)
+        setIsEditingText(true)
+        setTextDragOffset({ x: x - found.x, y: y - found.y })
+      } else {
+        const newObj: TextObject = {
+          id: uuidv4(),
+          text: "New Text",
+          x,
+          y,
+          fontSize: brushSize.value * 2,
+          fontFamily: fontFamily.value,
+          color: drawingColor.value,
         }
-    };
+        addTextObject(newObj)
+        setSelectedTextId(newObj.id)
+        setIsEditingText(true)
+      }
+    } else {
+      isDrawing.value = true
+      const ctx = layerCanvas.getContext("2d")
+      if (ctx) {
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.strokeStyle = tool === "eraser" ? "#FFFFFF" : drawingColor.value
+        ctx.lineWidth = brushSize.value
+        ctx.lineCap = "round"
+        ctx.lineJoin = "round"
+        // A click with no drag still leaves a dab.
+        ctx.lineTo(x + 0.01, y)
+        ctx.stroke()
+        scheduleComposite()
+      }
+    }
+  }
 
-    const handleEnd = () => {
-        if (isDrawing) saveCanvasState();
-        setIsDrawing(false);
-        setIsMovingText(false);
-    };
+  const handleMove = (
+    e: JSX.TargetedMouseEvent<HTMLDivElement> | JSX.TargetedTouchEvent<HTMLDivElement>,
+  ) => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const { x, y } = getCanvasCoordinates(e as any, canvas)
 
-    const handleDoubleClick = (e: React.MouseEvent) => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const { x, y } = getCanvasCoordinates(e as any, canvas);
-        const found = [...textObjects].reverse().find(obj => {
-            const ctx = canvas.getContext("2d")!;
-            ctx.save();
-            ctx.font = `${obj.fontSize * 2}px ${obj.fontFamily}`;
-            const metrics = ctx.measureText(obj.text);
-            const isInside = x >= obj.x && x <= obj.x + metrics.width &&
-                y >= obj.y && y <= obj.y + obj.fontSize * 2;
-            ctx.restore();
-            return isInside;
-        });
+    if (isMovingText.value && selectedTextId.value) {
+      const obj = textObjects.value.find((o) => o.id === selectedTextId.value)
+      if (obj) {
+        updateTextObject(selectedTextId.value, {
+          x: x - textDragOffset.value.x,
+          y: y - textDragOffset.value.y,
+        })
+      }
+    } else if (isDrawing.value) {
+      const layerCanvas = getActiveLayerCanvas()
+      const ctx = layerCanvas?.getContext("2d")
+      if (ctx) {
+        ctx.lineTo(x, y)
+        ctx.stroke()
+        scheduleComposite()
+      }
+    }
+  }
 
-        if (found) {
-            const newText = prompt("Edit text:", found.text);
-            if (newText !== null) {
-                setTextObjects(prev => prev.map(o => o.id === found.id ? { ...o, text: newText } : o));
-            }
-        }
-    };
+  const handleEnd = () => {
+    if (isDrawing.value) {
+      flushComposite()
+      saveCanvasState()
+    }
+    isDrawing.value = false
+    setIsMovingText(false)
+    setIsEditingText(false)
+  }
 
-    const renderOverlay = () => {
-        const canvas = canvasRef.current;
-        if (!canvas) return null;
-
-        return createPortal(
-            <div
-                className="absolute inset-0 z-40 pointer-events-auto"
-                onMouseDown={handleStart}
-                onMouseMove={handleMove}
-                onMouseUp={handleEnd}
-                onDoubleClick={handleDoubleClick}
-                onTouchStart={handleStart}
-                onTouchMove={handleMove}
-                onTouchEnd={handleEnd}
-            >
-                {textObjects.map(obj => (
-                    <div
-                        key={obj.id}
-                        className={`absolute border-2 ${obj.id === selectedTextId ? "border-blue-500 bg-blue-500/10" : "border-transparent"} pointer-events-none rounded`}
-                        style={{
-                            left: obj.x + 16,
-                            top: obj.y + 16,
-                            fontSize: obj.fontSize * 2,
-                            fontFamily: obj.fontFamily,
-                            color: obj.color,
-                            whiteSpace: "nowrap",
-                            userSelect: "none"
-                        }}
-                    >
-                        {obj.text}
-                    </div>
-                ))}
-            </div>,
-            document.getElementById("canvas-overlay-container")!
-        );
-    };
+  const renderOverlay = () => {
+    if (!active) return null
 
     return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-md overflow-hidden">
-            <div className="p-5 border-b border-gray-200 bg-gray-50">
-                <h3 className="text-lg font-semibold text-gray-800 mb-2">✏️ Drawing Tools</h3>
-                <p className="text-sm text-gray-500">Draw and edit on your image</p>
-            </div>
-            <div className="p-5">
-                <div className="flex flex-col gap-3">
-                    <button
-                        className={currentTool === "pencil" ? "btn-primary" : "btn-outline"}
-                        onClick={() => setCurrentTool("pencil")}
-                    >
-                        ✏️ Pencil
-                    </button>
-                    <button
-                        className={currentTool === "eraser" ? "btn-primary" : "btn-outline"}
-                        onClick={() => setCurrentTool("eraser")}
-                    >
-                        🗑️ Eraser
-                    </button>
-                    <button
-                        className={currentTool === "text" ? "btn-primary" : "btn-outline"}
-                        onClick={() => setCurrentTool("text")}
-                    >
-                        🔤 Text Tool
-                    </button>
-
-                    {currentTool === "text" && (
-                        <div className="flex flex-col gap-2 p-2 bg-gray-100 rounded-md">
-                            <label className="text-xs font-bold text-gray-500 uppercase">Font Family</label>
-                            <select
-                                value={fontFamily}
-                                onChange={(e) => setFontFamily(e.target.value)}
-                                className="text-sm p-1 rounded border border-gray-300"
-                            >
-                                <option value="Arial">Arial</option>
-                                <option value="Georgia">Georgia</option>
-                                <option value="Courier New">Courier New</option>
-                                <option value="Times New Roman">Times New Roman</option>
-                                <option value="Verdana">Verdana</option>
-                            </select>
-
-                            <div className="flex gap-2 mt-2">
-                                <button
-                                    onClick={deleteSelectedText}
-                                    disabled={!selectedTextId}
-                                    className="flex-1 py-1.5 bg-red-100 text-red-700 rounded text-xs font-bold hover:bg-red-200 disabled:opacity-50"
-                                >
-                                    🗑️ Delete Selected
-                                </button>
-                                <button
-                                    onClick={bakeText}
-                                    className="flex-1 py-1.5 bg-green-100 text-green-700 rounded text-xs font-bold hover:bg-green-200"
-                                >
-                                    ✅ Bake All Text
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                    <div className="flex items-center gap-3">
-                        <input
-                            type="color"
-                            value={currentColor}
-                            onChange={(e) => setCurrentColor(e.target.value)}
-                            className="w-10 h-10 border border-gray-300 rounded-md cursor-pointer"
-                        />
-                        <input
-                            type="range"
-                            min="1"
-                            max="300"
-                            value={brushSize}
-                            onChange={(e) => setBrushSize(Number(e.target.value))}
-                            className="flex-1"
-                        />
-                        <span className="text-xs text-gray-600 min-w-[35px]">{brushSize}px</span>
-                    </div>
-                </div>
-            </div>
-            {active && renderOverlay()}
+      <CanvasOverlay>
+        <div
+          className="absolute inset-0 pointer-events-auto"
+          style={{ touchAction: "none" }}
+          onMouseDown={handleStart}
+          onMouseMove={handleMove}
+          onMouseUp={handleEnd}
+          onMouseLeave={handleEnd}
+          onTouchStart={handleStart}
+          onTouchMove={handleMove}
+          onTouchEnd={handleEnd}
+        >
+          {/* Text duplication lives in Wimp.tsx so it also shows with chrome=false. */}
         </div>
-    );
-};
+      </CanvasOverlay>
+    )
+  }
+
+  const selectedText = selectedTextId.value
+    ? textObjects.value.find((o) => o.id === selectedTextId.value)
+    : null
+
+  return (
+    <div className="premium-card overflow-hidden">
+      <div className="panel-header">
+        <div className="flex items-center gap-2">
+          {tool === "text" ? <IconType /> : <IconPencil />}
+          <h3 className="wimp-section-title">{tool === "text" ? "Text" : "Brush"}</h3>
+        </div>
+        <p className="wimp-muted mt-0.5">
+          {tool === "text"
+            ? "Click the canvas to add or edit text"
+            : tool === "eraser"
+              ? "Drag on the canvas to erase"
+              : tool === "eyedropper"
+                ? "Click the canvas to pick a color"
+                : "Drag on the canvas to draw"}
+        </p>
+      </div>
+      <div className="space-y-4 p-4">
+        {tool === "text" && (
+          <div className="space-y-3">
+            {selectedText ? (
+              <div className="space-y-1.5">
+                <label className="wimp-field-label block" htmlFor="text-input">
+                  Content
+                </label>
+                <textarea
+                  id="text-input"
+                  value={selectedText.text}
+                  onChange={(e) => {
+                    updateTextObject(selectedText.id, { text: e.currentTarget.value })
+                  }}
+                  className="input-premium min-h-[76px] w-full resize-none p-2.5 text-[13px] font-normal"
+                  placeholder="Type your text"
+                  autoFocus
+                />
+              </div>
+            ) : (
+              <p className="wimp-muted">No text selected. Click the canvas to add text.</p>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="wimp-field-label block" htmlFor="font-select">
+                Font
+              </label>
+              <select
+                id="font-select"
+                value={fontFamily.value}
+                onChange={(e) => setFontFamily(e.currentTarget.value)}
+                className="select-premium"
+              >
+                <option value="Arial">Arial</option>
+                <option value="Georgia">Georgia</option>
+                <option value="Courier New">Courier New</option>
+              </select>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={deleteSelectedText}
+                disabled={!selectedTextId.value}
+                className="btn-premium btn-premium-destructive flex-1"
+              >
+                <IconTrash />
+                Delete
+              </button>
+              <button
+                type="button"
+                onClick={bakeText}
+                disabled={textObjects.value.length === 0}
+                className="btn-premium btn-premium-primary flex-1"
+              >
+                <IconCheck />
+                Bake
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="wimp-field-label" htmlFor="brush-size">
+              {tool === "text" ? "Text size" : "Brush size"}
+            </label>
+            <span className="badge">{brushSize.value}px</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <input
+              type="color"
+              id="color-picker"
+              value={drawingColor.value}
+              onChange={(e) => setDrawingColor(e.currentTarget.value)}
+              className="h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-[8px] border border-[var(--wimp-border-strong)] bg-transparent p-0"
+              aria-label="Drawing color"
+            />
+            <input
+              id="brush-size"
+              type="range"
+              min="1"
+              max="300"
+              value={brushSize.value}
+              onChange={(e) => setBrushSize(Number(e.currentTarget.value))}
+              className="input-slider flex-1"
+              aria-label="Brush size"
+            />
+          </div>
+        </div>
+      </div>
+      {active && renderOverlay()}
+    </div>
+  )
+}

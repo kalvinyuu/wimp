@@ -1,45 +1,68 @@
 {
-	"name": "@shopg41/wimp",
-	"version": "0.0.1",
-	"description": "wimp - Web-based Image Manipulation Program",
-	"type": "module",
-	"main": "./dist/wimp.umd.cjs",
-	"module": "./dist/wimp.js",
-	"types": "./dist/index.d.ts",
-	"exports": {
-		".": {
-			"types": "./dist/index.d.ts",
-			"import": "./dist/wimp.js",
-			"require": "./dist/wimp.umd.cjs"
-		},
-		"./style.css": "./dist/wimp.css"
-	},
-	"files": [
-		"dist"
-	],
-	"scripts": {
-		"dev": "bunx --bun vite",
-		"build": "vite build",
-		"serve": "vite preview"
-	},
-	"dependencies": {
-		"@fortawesome/fontawesome-svg-core": "^7.0.0",
-		"@fortawesome/free-solid-svg-icons": "^7.0.0",
-		"@fortawesome/react-fontawesome": "^0.2.3",
-		"html2canvas": "^1.4.1"
-	},
-	"devDependencies": {
-		"@tailwindcss/vite": "^4.1.11",
-		"@types/bun": "latest",
-		"@types/react": "^19",
-		"@types/react-dom": "^19",
-		"bun-plugin-tailwind": "^0.0.14",
-		"tailwindcss": "^4.0.6",
-		"vite": "^7.1.1",
-		"vite-plugin-dts": "^4.5.0"
-	},
-	"peerDependencies": {
-		"react": "^19.2.3",
-		"react-dom": "^19.2.3"
-	}
+  "name": "@shopg41/wimp",
+  "version": "0.2.0",
+  "description": "wimp - Web-based Image Manipulation Program",
+  "homepage": "https://shopg41.com/wimp/",
+  "license": "MIT",
+  "workspaces": [
+    "server"
+  ],
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "main": "./dist/wimp.umd.cjs",
+  "module": "./dist/wimp.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/wimp.js",
+      "require": "./dist/wimp.umd.cjs"
+    },
+    "./api": {
+      "types": "./dist/types/api/index.d.ts",
+      "import": "./dist/api.js",
+      "require": "./dist/api.umd.cjs"
+    },
+    "./style.css": "./dist/wimp.css"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "bunx --bun vite",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "build:site": "vite build --config vite.site.config.ts",
+    "serve": "vite preview",
+    "test": "node e2e.smoke.mjs",
+    "test:video": "node e2e.video.mjs",
+    "test:asr": "node e2e.asr.mjs",
+    "test:pwa": "node e2e.pwa.mjs",
+    "test:dfn": "node e2e.dfn.mjs",
+    "dev:server": "bun --cwd server run dev",
+    "test:camera": "node e2e.camera.mjs",
+    "test:layout": "node e2e.layout.mjs"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.0.1",
+    "preact": "^10.28.0",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "@ffmpeg/core": "^0.12.10",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@huggingface/transformers": "^4.3.2",
+    "@lofcz/deepfilternet-web": "^0.1.0",
+    "@shopg41/ui": "workspace:*",
+    "@tailwindcss/vite": "^4.2.1",
+    "@types/bun": "^1.5.0",
+    "tailwindcss": "^4.2.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.1.3"
+  },
+  "peerDependencies": {
+    "@preact/signals": "^2.0.1",
+    "preact": "^10.28.0"
+  }
 }

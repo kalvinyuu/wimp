@@ -1,119 +1,577 @@
 @import "tailwindcss";
+@import "@shopg41/ui/tokens.css";
 
 @layer base {
   :root {
-    @apply font-sans;
+    --wimp-bg: #12110f;
+    --wimp-surface: #191815;
+    --wimp-surface-2: #211f1b;
+    --wimp-surface-3: #2a2722;
+    --wimp-border: rgba(241, 235, 224, 0.09);
+    --wimp-border-strong: rgba(241, 235, 224, 0.16);
+    --wimp-text: #f0ece3;
+    --wimp-text-2: #b7b0a3;
+    --wimp-text-3: #857d70;
+    --wimp-accent: #e2a03f;
+    --wimp-accent-soft: rgba(226, 160, 63, 0.14);
+    --wimp-accent-border: rgba(226, 160, 63, 0.36);
+    --wimp-accent-ink: #1a1306;
+    --wimp-ok: #86a981;
+    --wimp-danger: #db7a67;
+    --wimp-danger-soft: rgba(219, 122, 103, 0.12);
+    --wimp-focus: #e2a03f;
+    --wimp-radius-sm: 6px;
+    --wimp-radius: 8px;
+    --wimp-radius-lg: 12px;
+    --wimp-font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --wimp-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--wimp-font-sans);
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    color: var(--wimp-text);
   }
 
   body {
-    @apply bg-gray-50;
+    background-color: var(--wimp-bg);
+    color: var(--wimp-text);
+    min-height: 100vh;
+    min-height: 100dvh;
   }
-}
 
-input[type="range"]:focus {
-  outline: none;
+  ::selection {
+    background-color: rgba(226, 160, 63, 0.28);
+    color: var(--wimp-text);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--wimp-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 @layer components {
-  .btn {
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
-    padding-left: 1rem;
-    padding-right: 1rem;
-    border-radius: 0.5rem;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition-property: all;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-    transition-duration: 200ms;
+  .premium-card {
+    background-color: var(--wimp-surface);
+    border: 1px solid var(--wimp-border);
+    border-radius: var(--wimp-radius-lg);
+    overflow: hidden;
+  }
+
+  .panel-header,
+  .panel-header-neutral {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--wimp-border);
+    background: transparent;
+  }
+
+  .btn-premium,
+  .premium-button,
+  .premium-button-indigo {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: 6px;
+    min-height: 32px;
+    padding: 6px 12px;
+    border: 1px solid var(--wimp-border-strong);
+    border-radius: var(--wimp-radius);
+    background-color: var(--wimp-surface-2);
+    color: var(--wimp-text);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    text-decoration: none;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      opacity 120ms ease,
+      transform 120ms ease;
   }
 
-  .btn-primary {
-    background-color: #2563eb;
-    color: #ffffff;
+  .btn-premium:hover:not(:disabled),
+  .premium-button:hover,
+  .premium-button-indigo:hover {
+    background-color: var(--wimp-surface-3);
+    border-color: var(--wimp-border-strong);
+    color: var(--wimp-text);
   }
 
-  .btn-primary:hover {
-    background-color: #1d4ed8;
+  .btn-premium:active:not(:disabled),
+  .premium-button:active,
+  .premium-button-indigo:active {
+    transform: scale(0.98);
   }
 
-  .btn-secondary {
-    background-color: #4b5563;
-    color: #ffffff;
+  .btn-premium:disabled,
+  .premium-button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
   }
 
-  .btn-secondary:hover {
-    background-color: #374151;
+  .btn-premium-primary,
+  .premium-button-indigo {
+    background-color: var(--wimp-text);
+    border-color: var(--wimp-text);
+    color: #191815;
   }
 
-  .btn-outline {
-    background-color: #ffffff;
-    color: #1f2937;
-    border: 1px solid #d1d5db;
+  .btn-premium-primary:hover:not(:disabled),
+  .premium-button-indigo:hover {
+    background-color: #e4ded2;
+    border-color: #e4ded2;
+    color: #191815;
   }
 
-  .btn-outline:hover {
-    background-color: #f9fafb;
+  .btn-premium-secondary {
+    background-color: var(--wimp-surface-2);
+    border-color: var(--wimp-border-strong);
+    color: var(--wimp-text-2);
   }
 
-  .btn-destructive {
-    background-color: #dc2626;
-    color: #ffffff;
+  .btn-premium-secondary:hover:not(:disabled) {
+    background-color: var(--wimp-surface-3);
+    color: var(--wimp-text);
   }
 
-  .btn-destructive:hover {
-    background-color: #b91c1c;
+  .btn-premium-destructive {
+    background-color: transparent;
+    border-color: rgba(219, 122, 103, 0.35);
+    color: var(--wimp-danger);
   }
 
-  .btn-ratio {
-    padding-top: 0.5rem;
-    padding-bottom: 0.5rem;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    font-size: 0.75rem;
-    line-height: 1rem;
-    border-radius: 0.25rem;
-    border: 1px solid #d1d5db;
-    background-color: #ffffff;
-    color: #1f2937;
+  .btn-premium-destructive:hover:not(:disabled) {
+    background-color: var(--wimp-danger-soft);
+    border-color: rgba(219, 122, 103, 0.55);
+    color: #ee9a89;
   }
 
-  .btn-ratio:hover {
-    background-color: #f9fafb;
+  .btn-premium-ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--wimp-text-2);
   }
 
-  .btn-ratio-active {
-    background-color: #2563eb;
-    color: #ffffff;
-    border-color: #2563eb;
+  .btn-premium-ghost:hover:not(:disabled) {
+    background-color: var(--wimp-surface-2);
+    color: var(--wimp-text);
   }
 
-  .btn-ratio-active:hover {
-    background-color: #1d4ed8;
+  .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid transparent;
+    border-radius: var(--wimp-radius);
+    background: transparent;
+    color: var(--wimp-text-2);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      opacity 120ms ease;
   }
 
-  .pattern-dots {
-    background-image: radial-gradient(#d1d5db 1px, transparent 1px);
-    background-size: 20px 20px;
+  .btn-icon:hover:not(:disabled) {
+    background-color: var(--wimp-surface-2);
+    border-color: var(--wimp-border);
+    color: var(--wimp-text);
   }
 
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 6px;
+  .btn-icon:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
   }
-  .custom-scrollbar::-webkit-scrollbar-track {
+
+  .btn-icon-sm {
+    width: 28px;
+    height: 28px;
+  }
+
+  .btn-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid transparent;
+    border-radius: var(--wimp-radius);
+    background: transparent;
+    color: var(--wimp-text-2);
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      opacity 120ms ease;
+  }
+
+  .btn-tool svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.75;
+  }
+
+  .wimp-shell svg {
+    stroke-width: 1.75;
+  }
+
+  .btn-tool:hover:not(:disabled) {
+    background-color: var(--wimp-surface-2);
+    color: var(--wimp-text);
+  }
+
+  .btn-tool:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+
+  .btn-tool.active {
+    background-color: var(--wimp-accent-soft);
+    border-color: var(--wimp-accent-border);
+    color: var(--wimp-accent);
+  }
+
+  .toolbar-container {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    z-index: 45;
+  }
+
+  /* Horizontal rail above the canvas. */
+  .toolbar-container.toolbar-horizontal {
+    gap: 4px;
+  }
+
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .toolbar-divider {
+    width: 1px;
+    height: 20px;
+    margin: 0 6px;
+    background: var(--wimp-border);
+  }
+
+  .zoom-display {
+    min-width: 44px;
+    padding: 0 2px;
+    text-align: center;
+    font-family: var(--wimp-font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--wimp-text-2);
+  }
+
+  .input-premium,
+  .select-premium {
+    width: 100%;
+    min-height: 32px;
+    padding: 5px 9px;
+    border: 1px solid var(--wimp-border-strong);
+    border-radius: var(--wimp-radius);
+    background-color: var(--wimp-surface-2);
+    color: var(--wimp-text);
+    font-size: 12px;
+    line-height: 1.3;
+    outline: none;
+    transition:
+      border-color 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .select-premium {
+    cursor: pointer;
+  }
+
+  .input-premium:hover,
+  .select-premium:hover {
+    background-color: var(--wimp-surface-3);
+  }
+
+  .input-premium:focus,
+  .select-premium:focus {
+    border-color: var(--wimp-accent-border);
+    box-shadow: 0 0 0 2px rgba(226, 160, 63, 0.18);
+  }
+
+  .input-premium::placeholder {
+    color: var(--wimp-text-3);
+  }
+
+  .input-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--wimp-surface-3);
+    cursor: pointer;
+    outline: none;
+  }
+
+  .input-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--wimp-text);
+    background: var(--wimp-bg);
+    cursor: pointer;
+  }
+
+  .input-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--wimp-text);
+    background: var(--wimp-bg);
+    cursor: pointer;
+  }
+
+  .input-slider:focus-visible {
+    outline: 2px solid var(--wimp-focus);
+    outline-offset: 6px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 20px;
+    padding: 1px 6px;
+    border: 1px solid var(--wimp-border);
+    border-radius: var(--wimp-radius-sm);
+    background: var(--wimp-surface-2);
+    color: var(--wimp-text-2);
+    font-family: var(--wimp-font-mono);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+
+  .glass {
+    background-color: var(--wimp-surface-2);
+    border: 1px solid var(--wimp-border);
+  }
+
+  .glass-dark {
+    background-color: var(--wimp-surface);
+    border: 1px solid var(--wimp-border);
+  }
+
+  .custom-scrollbar::-webkit-scrollbar,
+  .wimp-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track,
+  .wimp-scroll::-webkit-scrollbar-track {
     background: transparent;
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #e5e7eb;
-    border-radius: 10px;
+
+  .custom-scrollbar::-webkit-scrollbar-thumb,
+  .wimp-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(241, 235, 224, 0.14);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
   }
-  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #d1d5db;
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+  .wimp-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(241, 235, 224, 0.24);
+    background-clip: padding-box;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .icon svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+  }
+
+  .tooltip {
+    position: relative;
+  }
+
+  .tooltip::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 8px;
+    border: 1px solid var(--wimp-border-strong);
+    border-radius: var(--wimp-radius-sm);
+    background: var(--wimp-surface-3);
+    color: var(--wimp-text);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+  }
+
+  .tooltip:hover::after {
+    opacity: 1;
+  }
+
+  /* Warm graphite workspace behind the canvas. */
+  .wimp-stage {
+    background-color: #0e0d0b;
+    background-image:
+      linear-gradient(45deg, rgba(241, 235, 224, 0.025) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(241, 235, 224, 0.025) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(241, 235, 224, 0.025) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(241, 235, 224, 0.025) 75%);
+    background-size: 24px 24px;
+    background-position:
+      0 0,
+      0 12px,
+      12px -12px,
+      -12px 0;
+  }
+
+  .wimp-header {
+    background-color: var(--wimp-surface);
+    border-bottom: 1px solid var(--wimp-border);
+  }
+
+  .wimp-inspector > * {
+    flex-shrink: 0;
+  }
+
+  .wimp-inspector .premium-card {
+    border: 0;
+    border-radius: 0;
+    border-bottom: 1px solid var(--wimp-border);
+    background: transparent;
+  }
+
+  .wimp-inspector .premium-card:last-child {
+    border-bottom: 0;
+  }
+
+  .wimp-mode-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--wimp-radius);
+    color: var(--wimp-text-2);
+    font-size: 12px;
+    font-weight: 500;
+    text-decoration: none;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .wimp-mode-tab:hover {
+    background-color: var(--wimp-surface-2);
+    color: var(--wimp-text);
+  }
+
+  .wimp-mode-tab[aria-current="page"] {
+    background-color: var(--wimp-surface-2);
+    border-color: var(--wimp-border-strong);
+    color: var(--wimp-text);
+  }
+
+  /* Film-ruler ticks along the bottom edge of the video timeline. */
+  .wimp-timeline {
+    background-image: linear-gradient(to right, rgba(241, 235, 224, 0.16) 1px, transparent 1px);
+    background-size: calc(100% / 12) 5px;
+    background-position: left bottom;
+    background-repeat: repeat-x;
+  }
+
+  .wimp-field-label {
+    color: var(--wimp-text-2);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .wimp-section-title {
+    color: var(--wimp-text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .wimp-muted {
+    color: var(--wimp-text-3);
+    font-size: 11px;
+    font-weight: 400;
+  }
+}
+
+/* Global remap for legacy slate/indigo utility usage in older panels:
+   keeps them on the warm-graphite palette without touching every class name. */
+@layer utilities {
+  .text-slate-200,
+  .text-slate-300 {
+    color: var(--wimp-text);
+  }
+  .text-slate-400 {
+    color: var(--wimp-text-2);
+  }
+  .text-slate-500,
+  .text-slate-600 {
+    color: var(--wimp-text-3);
+  }
+  .text-indigo-400,
+  .text-indigo-300 {
+    color: var(--wimp-accent);
+  }
+  .bg-indigo-500,
+  .bg-indigo-600,
+  .bg-indigo-500\/20 {
+    background-color: var(--wimp-accent);
   }
 }

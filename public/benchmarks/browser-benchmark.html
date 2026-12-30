@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wimp Benchmark</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: system-ui;
+        padding: 20px;
+        background: #f5f5f5;
+      }
+      h1 {
+        margin-bottom: 20px;
+      }
+      .controls {
+        margin-bottom: 20px;
+      }
+      button {
+        padding: 10px 20px;
+        font-size: 16px;
+        cursor: pointer;
+        background: #007bff;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        margin-right: 10px;
+      }
+      button:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+      }
+      .results {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #eee;
+      }
+      th {
+        background: #f8f8f8;
+      }
+      .log {
+        margin-top: 20px;
+        padding: 10px;
+        background: #1e1e1e;
+        color: #0f0;
+        font-family: monospace;
+        max-height: 300px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+      }
+      .status {
+        margin-bottom: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>🖼️ Wimp Benchmark</h1>
+
+    <div class="controls">
+      <button id="runBtn" onclick="runBenchmark()">Run Benchmark</button>
+      <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="results">
+      <table id="resultsTable">
+        <thead>
+          <tr>
+            <th>Operation</th>
+            <th>Avg Time</th>
+            <th>Output Size</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="log" id="log"></div>
+
+    <script type="module">
+      import { compress, resize, convert, getMetadata } from "/src/api/index.ts"
+
+      const testImage = "/benchmarks/images/image.png"
+      const runs = 5
+
+      function log(msg) {
+        const el = document.getElementById("log")
+        el.textContent += msg + "\n"
+        el.scrollTop = el.scrollHeight
+      }
+
+      function setStatus(msg) {
+        document.getElementById("status").textContent = msg
+      }
+
+      async function testCompress() {
+        log("Testing compress to 100KB (webp)...")
+        const start = performance.now()
+        const result = await compress(testImage, { targetSize: "100kb", format: "webp" })
+        const end = performance.now()
+        log(`  compress: ${(end - start).toFixed(2)}ms, size: ${result.size} bytes`)
+        return { time: end - start, size: result.size }
+      }
+
+      async function testResize() {
+        log("Testing resize to 800x600...")
+        const start = performance.now()
+        const canvas = document.createElement("canvas")
+        canvas.width = 800
+        canvas.height = 600
+        const ctx = canvas.getContext("2d")
+
+        const img = new Image()
+        await new Promise((resolve, reject) => {
+          img.onload = resolve
+          img.onerror = reject
+          img.src = testImage
+        })
+
+        ctx.drawImage(img, 0, 0, 800, 600)
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"))
+
+        const end = performance.now()
+        log(`  resize: ${(end - start).toFixed(2)}ms, size: ${blob.size} bytes`)
+        return { time: end - start, size: blob.size }
+      }
+
+      async function testConvertWebp() {
+        log("Testing convert to webp...")
+        const start = performance.now()
+        const result = await convert(testImage, { format: "webp", quality: 80 })
+        const end = performance.now()
+        log(`  convert webp: ${(end - start).toFixed(2)}ms, size: ${result.size} bytes`)
+        return { time: end - start, size: result.size }
+      }
+
+      async function testConvertJpeg() {
+        log("Testing convert to jpeg...")
+        const start = performance.now()
+        const result = await convert(testImage, { format: "jpeg", quality: 80 })
+        const end = performance.now()
+        log(`  convert jpeg: ${(end - start).toFixed(2)}ms, size: ${result.size} bytes`)
+        return { time: end - start, size: result.size }
+      }
+
+      async function testGetMetadata() {
+        log("Testing getMetadata...")
+        const start = performance.now()
+        const meta = await getMetadata(testImage)
+        const end = performance.now()
+        log(`  getMetadata: ${(end - start).toFixed(2)}ms, ${meta.width}x${meta.height}`)
+        return { time: end - start, size: meta.size }
+      }
+
+      window.runBenchmark = async function () {
+        const btn = document.getElementById("runBtn")
+        btn.disabled = true
+        setStatus("Running...")
+        log("=".repeat(50))
+        log(`Starting benchmark (${runs} runs)`)
+        log(`Test image: ${testImage}`)
+        log("")
+
+        const results = {
+          compress: { times: [], sizes: [] },
+          resize: { times: [], sizes: [] },
+          convertWebp: { times: [], sizes: [] },
+          convertJpeg: { times: [], sizes: [] },
+          getMetadata: { times: [], sizes: [] },
+        }
+
+        for (let i = 0; i < runs; i++) {
+          log(`Run ${i + 1}/${runs}:`)
+          results.compress.times.push((await testCompress()).time)
+          results.compress.sizes.push((await testCompress()).size)
+          results.resize.times.push((await testResize()).time)
+          results.resize.sizes.push((await testResize()).size)
+          results.convertWebp.times.push((await testConvertWebp()).time)
+          results.convertWebp.sizes.push((await testConvertWebp()).size)
+          results.convertJpeg.times.push((await testConvertJpeg()).time)
+          results.convertJpeg.sizes.push((await testConvertJpeg()).size)
+          results.getMetadata.times.push((await testGetMetadata()).time)
+          results.getMetadata.sizes.push((await testGetMetadata()).size)
+          log("")
+        }
+
+        const avg = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length
+        const formatSize = (bytes) =>
+          bytes < 1024 ? `${bytes}B` : `${(bytes / 1024).toFixed(1)}KB`
+
+        const tbody = document.querySelector("#resultsTable tbody")
+        tbody.innerHTML = `
+        <tr><td>compress (→webp, 100kb)</td><td>${avg(results.compress.times).toFixed(2)}ms</td><td>${formatSize(avg(results.compress.sizes))}</td></tr>
+        <tr><td>resize (→800x600)</td><td>${avg(results.resize.times).toFixed(2)}ms</td><td>${formatSize(avg(results.resize.sizes))}</td></tr>
+        <tr><td>convert (→webp, 80%)</td><td>${avg(results.convertWebp.times).toFixed(2)}ms</td><td>${formatSize(avg(results.convertWebp.sizes))}</td></tr>
+        <tr><td>convert (→jpeg, 80%)</td><td>${avg(results.convertJpeg.times).toFixed(2)}ms</td><td>${formatSize(avg(results.convertJpeg.sizes))}</td></tr>
+        <tr><td>getMetadata</td><td>${avg(results.getMetadata.times).toFixed(2)}ms</td><td>${formatSize(avg(results.getMetadata.sizes))}</td></tr>
+      `
+
+        setStatus("Done!")
+        btn.disabled = false
+        log("Benchmark complete!")
+      }
+
+      window.clearLog = function () {
+        document.getElementById("log").textContent = ""
+        document.getElementById("status").textContent = ""
+      }
+    </script>
+  </body>
+</html>

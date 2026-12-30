@@ -1,0 +1,26 @@
+{
+  "name": "wimp — image, video & captions",
+  "short_name": "wimp",
+  "description": "Browser image editor and video cutter with local captions, audio clean-up and sound design.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "categories": ["photo", "video", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192-v2.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-v2.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

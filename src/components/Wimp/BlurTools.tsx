@@ -1,175 +1,272 @@
-import React, { useRef, useState, useCallback, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { BlurMode, Tool, Point } from "../../types/wimp";
-import { getCanvasCoordinates, applySecureBlur } from "../../utils/image-utils";
+import { useCallback, useRef } from "preact/hooks"
+import { useSignal } from "@preact/signals"
+import type { FunctionComponent, JSX } from "preact"
+import { getCanvasCoordinates, applySecureBlur } from "../../utils/image-utils"
+import { CanvasOverlay } from "../CanvasOverlay"
+import {
+  canvasRef,
+  saveCanvasState,
+  currentTool,
+  setCurrentTool,
+  blurRadius,
+  blurMode,
+  setBlurRadius,
+  setBlurMode,
+  getActiveLayerCanvas,
+  compositeLayers,
+} from "../../store/canvasStore"
 
-interface BlurToolsProps {
-    canvasRef: React.RefObject<HTMLCanvasElement | null>;
-    saveCanvasState: () => void;
-    active: boolean;
-    setCurrentTool: (tool: Tool) => void;
-}
+const IconDroplet: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-4 h-4"
+  >
+    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+  </svg>
+)
 
-export const BlurTools: React.FC<BlurToolsProps> = ({
-    canvasRef,
-    saveCanvasState,
-    active,
-    setCurrentTool,
-}) => {
-    const [blurRadius, setBlurRadius] = useState(25);
-    const [blurMode, setBlurMode] = useState<BlurMode>("marked");
-    const [isDrawing, setIsDrawing] = useState(false);
-    const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
+const IconAlertTriangle: FunctionComponent = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="w-3 h-3"
+  >
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+    <line x1="12" y1="9" x2="12" y2="13" />
+    <line x1="12" y1="17" x2="12.01" y2="17" />
+  </svg>
+)
 
-    const applyBlurEffect = useCallback(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
+export const BlurTools: FunctionComponent = () => {
+  const isDrawing = useSignal(false)
+  const maskCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const indicatorCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
-        const maskCanvas = maskCanvasRef.current || document.createElement("canvas");
-        if (!maskCanvasRef.current) {
-            maskCanvas.width = canvas.width;
-            maskCanvas.height = canvas.height;
-            maskCanvasRef.current = maskCanvas;
-        }
+  const active = currentTool.value === "blur"
 
-        const ctx = canvas.getContext("2d");
-        const maskCtx = maskCanvas.getContext("2d");
-        if (!ctx || !maskCtx) return;
+  const applyBlurEffect = useCallback(() => {
+    const canvas = getActiveLayerCanvas()
+    if (!canvas) return
 
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const maskData = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+    const maskCanvas = maskCanvasRef.current || document.createElement("canvas")
+    if (!maskCanvasRef.current) {
+      maskCanvas.width = canvas.width
+      maskCanvas.height = canvas.height
+      maskCanvasRef.current = maskCanvas
+    }
 
-        saveCanvasState();
-        const blurred = applySecureBlur(imageData, maskData, blurRadius, blurMode);
-        ctx.putImageData(blurred, 0, 0);
-        maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-        saveCanvasState();
-        setCurrentTool("pencil");
-    }, [canvasRef, blurRadius, blurMode, saveCanvasState, setCurrentTool]);
+    const ctx = canvas.getContext("2d")
+    const maskCtx = maskCanvas.getContext("2d")
+    if (!ctx || !maskCtx) return
 
-    const handleStart = (e: React.MouseEvent | React.TouchEvent) => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const { x, y } = getCanvasCoordinates(e as any, canvas);
-        setIsDrawing(true);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const maskData = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height)
 
-        const maskCanvas = maskCanvasRef.current || document.createElement("canvas");
-        if (!maskCanvasRef.current) {
-            maskCanvas.width = canvas.width;
-            maskCanvas.height = canvas.height;
-            maskCanvasRef.current = maskCanvas;
-        }
+    const blurred = applySecureBlur(imageData, maskData, blurRadius.value, blurMode.value)
+    ctx.putImageData(blurred, 0, 0)
+    saveCanvasState()
+    compositeLayers()
+    maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height)
+    const indicator = indicatorCanvasRef.current?.getContext("2d")
+    if (indicator) {
+      indicator.clearRect(
+        0,
+        0,
+        indicatorCanvasRef.current!.width,
+        indicatorCanvasRef.current!.height,
+      )
+    }
+    setCurrentTool("pencil")
+  }, [])
 
-        const mCtx = maskCanvas.getContext("2d");
-        if (mCtx) {
-            mCtx.strokeStyle = "black";
-            mCtx.lineWidth = blurRadius * 2;
-            mCtx.lineCap = "round";
-            mCtx.lineJoin = "round";
-            mCtx.beginPath();
-            mCtx.moveTo(x, y);
-        }
-    };
+  const handleStart = (
+    e: JSX.TargetedMouseEvent<HTMLDivElement> | JSX.TargetedTouchEvent<HTMLDivElement>,
+  ) => {
+    e.stopPropagation()
+    const canvas = getActiveLayerCanvas()
+    const view = canvasRef.current
+    if (!canvas || !view) return
+    const { x, y } = getCanvasCoordinates(e as any, view)
+    isDrawing.value = true
 
-    const handleMove = (e: React.MouseEvent | React.TouchEvent) => {
-        if (!isDrawing) return;
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const { x, y } = getCanvasCoordinates(e as any, canvas);
+    const maskCanvas = maskCanvasRef.current || document.createElement("canvas")
+    if (!maskCanvasRef.current) {
+      maskCanvas.width = canvas.width
+      maskCanvas.height = canvas.height
+      maskCanvasRef.current = maskCanvas
+    }
 
-        const mCtx = maskCanvasRef.current?.getContext("2d");
-        if (mCtx) {
-            mCtx.lineTo(x, y);
-            mCtx.stroke();
+    const mCtx = maskCanvas.getContext("2d")
+    if (mCtx) {
+      mCtx.strokeStyle = "black"
+      mCtx.lineWidth = blurRadius.value * 2
+      mCtx.lineCap = "round"
+      mCtx.lineJoin = "round"
+      mCtx.beginPath()
+      mCtx.moveTo(x, y)
+    }
+  }
 
-            // Preview the brush stroke on the main canvas (temporary visual)
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                ctx.save();
-                ctx.strokeStyle = "rgba(255,255,255,0.2)";
-                ctx.lineWidth = blurRadius * 2;
-                ctx.lineCap = "round";
-                ctx.lineJoin = "round";
-                ctx.beginPath();
-                ctx.moveTo(x - 1, y - 1);
-                ctx.lineTo(x, y);
-                ctx.stroke();
-                ctx.restore();
-            }
-        }
-    };
+  const handleMove = (
+    e: JSX.TargetedMouseEvent<HTMLDivElement> | JSX.TargetedTouchEvent<HTMLDivElement>,
+  ) => {
+    if (!isDrawing.value) return
+    const canvas = getActiveLayerCanvas()
+    const view = canvasRef.current
+    if (!canvas || !view) return
+    const { x, y } = getCanvasCoordinates(e as any, view)
 
-    const handleEnd = () => {
-        setIsDrawing(false);
-    };
+    const mCtx = maskCanvasRef.current?.getContext("2d")
+    if (mCtx) {
+      mCtx.lineTo(x, y)
+      mCtx.stroke()
 
-    const renderOverlay = () => {
-        return createPortal(
-            <div
-                className="absolute inset-0 z-50 cursor-crosshair"
-                onMouseDown={handleStart}
-                onMouseMove={handleMove}
-                onMouseUp={handleEnd}
-                onTouchStart={handleStart}
-                onTouchMove={handleMove}
-                onTouchEnd={handleEnd}
-            />,
-            document.getElementById("canvas-overlay-container")!
-        );
-    };
+      const indicator = indicatorCanvasRef.current
+      const iCtx = indicator?.getContext("2d")
+      if (iCtx && indicator) {
+        iCtx.save()
+        iCtx.strokeStyle = "rgba(255,255,255,0.35)"
+        iCtx.lineWidth = blurRadius.value * 2
+        iCtx.lineCap = "round"
+        iCtx.lineJoin = "round"
+        iCtx.beginPath()
+        iCtx.moveTo(x - 1, y - 1)
+        iCtx.lineTo(x, y)
+        iCtx.stroke()
+        iCtx.restore()
+      }
+    }
+  }
 
+  const handleEnd = () => {
+    isDrawing.value = false
+  }
+
+  const setIndicatorRef = (node: HTMLCanvasElement | null) => {
+    indicatorCanvasRef.current = node
+    const canvas = getActiveLayerCanvas()
+    if (node && canvas) {
+      node.width = canvas.width
+      node.height = canvas.height
+    }
+  }
+
+  const renderOverlay = () => {
+    if (!active) return null
     return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-md overflow-hidden">
-            <div className="p-4 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-gray-800">💧 Secure Blur</h3>
-                <button
-                    onClick={() => setCurrentTool(active ? "pencil" : "blur")}
-                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${active
-                        ? "bg-red-500 text-white shadow-sm"
-                        : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50"
-                        }`}
-                >
-                    {active ? "Stop Marking" : "Start Marking"}
-                </button>
-            </div>
+      <CanvasOverlay>
+        <div
+          className="absolute inset-0 cursor-crosshair pointer-events-auto"
+          style={{ touchAction: "none" }}
+          onMouseDown={handleStart}
+          onMouseMove={handleMove}
+          onMouseUp={handleEnd}
+          onMouseLeave={handleEnd}
+          onTouchStart={handleStart}
+          onTouchMove={handleMove}
+          onTouchEnd={handleEnd}
+        />
+        <canvas
+          ref={setIndicatorRef}
+          className="absolute inset-0 pointer-events-none"
+          aria-hidden="true"
+        />
+      </CanvasOverlay>
+    )
+  }
 
-            <div className="p-4 space-y-4">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Blur Radius: {blurRadius}px</label>
-                    <input
-                        type="range"
-                        min="1"
-                        max="300"
-                        value={blurRadius}
-                        onChange={(e) => setBlurRadius(parseInt(e.target.value))}
-                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                    />
-                </div>
-
-                <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Blur Mode</label>
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => setBlurMode("marked")}
-                            className={`flex-1 px-3 py-2 rounded-md text-xs font-semibold transition-all ${blurMode === "marked" ? "bg-blue-600 text-white shadow-md scale-[1.02]" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
-                        >
-                            Blur Marked
-                        </button>
-                        <button
-                            onClick={() => setBlurMode("unmarked")}
-                            className={`flex-1 px-3 py-2 rounded-md text-xs font-semibold transition-all ${blurMode === "unmarked" ? "bg-blue-600 text-white shadow-md scale-[1.02]" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
-                        >
-                            Blur Others
-                        </button>
-                    </div>
-                </div>
-
-                <button onClick={applyBlurEffect} className="w-full mt-2 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold shadow-lg transition-all active:scale-95 disabled:opacity-50">
-                    Apply Secure Blur
-                </button>
-                <p className="text-[10px] text-gray-500 text-center uppercase tracking-wider font-bold">⚠ Irreversible Action</p>
-            </div>
-            {active && renderOverlay()}
+  return (
+    <div className="premium-card overflow-hidden">
+      <div className="panel-header flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <IconDroplet />
+            <h3 className="wimp-section-title">Secure blur</h3>
+          </div>
+          <p className="wimp-muted mt-0.5">Paint an area to blur or keep clear</p>
         </div>
-    );
-};
+        <button
+          type="button"
+          onClick={() => setCurrentTool(active ? "pencil" : "blur")}
+          className={`btn-premium ${active ? "btn-premium-destructive" : "btn-premium-secondary"}`}
+          aria-pressed={active}
+        >
+          {active ? "Stop" : "Start"}
+        </button>
+      </div>
+
+      <div className="space-y-4 p-4">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="wimp-field-label" htmlFor="blur-radius">
+              Radius
+            </label>
+            <span className="badge">{blurRadius.value}px</span>
+          </div>
+          <input
+            id="blur-radius"
+            type="range"
+            min="1"
+            max="300"
+            value={blurRadius.value}
+            onChange={(e) => setBlurRadius(parseInt(e.currentTarget.value))}
+            className="input-slider w-full"
+            aria-label="Blur radius"
+          />
+        </div>
+
+        <div className="space-y-2">
+          <p className="wimp-field-label">Area</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setBlurMode("marked")}
+              className={`min-h-8 rounded-[8px] border px-2 py-2 text-xs font-medium transition-colors ${
+                blurMode.value === "marked"
+                  ? "border-[var(--wimp-accent-border)] bg-[var(--wimp-accent-soft)] text-[var(--wimp-accent)]"
+                  : "border-[var(--wimp-border-strong)] bg-[var(--wimp-surface-2)] text-[var(--wimp-text-2)] hover:bg-[var(--wimp-surface-3)] hover:text-[var(--wimp-text)]"
+              }`}
+              aria-pressed={blurMode.value === "marked"}
+            >
+              Blur marked
+            </button>
+            <button
+              type="button"
+              onClick={() => setBlurMode("unmarked")}
+              className={`min-h-8 rounded-[8px] border px-2 py-2 text-xs font-medium transition-colors ${
+                blurMode.value === "unmarked"
+                  ? "border-[var(--wimp-accent-border)] bg-[var(--wimp-accent-soft)] text-[var(--wimp-accent)]"
+                  : "border-[var(--wimp-border-strong)] bg-[var(--wimp-surface-2)] text-[var(--wimp-text-2)] hover:bg-[var(--wimp-surface-3)] hover:text-[var(--wimp-text)]"
+              }`}
+              aria-pressed={blurMode.value === "unmarked"}
+            >
+              Blur the rest
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={applyBlurEffect}
+          className="btn-premium btn-premium-primary w-full"
+        >
+          Apply secure blur
+        </button>
+        <p className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-[var(--wimp-text-3)]">
+          <IconAlertTriangle />
+          Irreversible once applied
+        </p>
+      </div>
+      {active && renderOverlay()}
+    </div>
+  )
+}

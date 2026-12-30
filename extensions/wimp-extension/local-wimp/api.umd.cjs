@@ -1,0 +1,1 @@
+"use strict";Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});const e=require("./index-1WOzccz5.cjs");exports.compress=e.compress;exports.convert=e.convert;exports.getMetadata=e.getMetadata;exports.resize=e.resize;exports.toBlob=e.toBlob;exports.toDataURL=e.toDataURL;

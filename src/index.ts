@@ -1,3 +1,8 @@
-import './index.css';
-export { default as Wimp } from './Wimp';
-export * from './types/wimp';
+import "./index.css"
+export { default as Wimp } from "./Wimp"
+export { CameraCapture } from "./components/Wimp/CameraCapture"
+export { LayersPanel } from "./components/Wimp/LayersPanel"
+export * from "./types/wimp"
+export * from "./store/canvasStore"
+export { renderHtmlToCanvas } from "./utils/render-html"
+export * as api from "./api"
